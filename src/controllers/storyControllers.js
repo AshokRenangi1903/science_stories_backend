@@ -5,8 +5,10 @@ import { sendNotificationToAllStudents } from "../services/notificationService.j
 const notifyStudentsAboutNewStory = async (story) => {
   try {
     const result = await sendNotificationToAllStudents({
-      title: "New Story Published! 🚀",
-      body: `Explore "${story.title}" in Science Stories.`,
+      title: `New Story: ${story.title} Published 🚀`,
+      body: story.description?.trim()
+        ? story.description.trim()
+        : `Explore "${story.title}" in Science Stories.`,
       imageUrl: story.imageUrl || undefined,
       data: {
         type: "new_story",
@@ -17,7 +19,6 @@ const notifyStudentsAboutNewStory = async (story) => {
 
     console.log("New story notification result:", result);
   } catch (error) {
-    // Notification failure must not affect story publishing.
     console.error("New story notification error:", error);
   }
 };
