@@ -26,6 +26,8 @@ import ttsRoutes from "./routes/ttsRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import imageUploadRoutes from "./routes/imageUploadRoutes.js";
 
+import { startNotificationJobs } from "./services/notificationJobs.js";
+
 config();
 
 const app = express();
@@ -78,6 +80,9 @@ const server = app.listen(PORT, "0.0.0.0", () => {
   startSentenceAudioWorker().catch((error) => {
     console.error("Sentence audio worker stopped unexpectedly:", error);
   });
+
+  // Start scheduled student notifications.
+  startNotificationJobs();
 });
 
 let shuttingDown = false;

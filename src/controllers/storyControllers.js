@@ -1,11 +1,13 @@
 import { prisma } from "../config/db.js";
 import { cleanupImageIfUnused } from "../helpers/imageCleanup.js";
 import { sendNotificationToAllStudents } from "../services/notificationService.js";
+
 const notifyStudentsAboutNewStory = async (story) => {
   try {
     const result = await sendNotificationToAllStudents({
       title: "New Story Published! 🚀",
       body: `Explore "${story.title}" in Science Stories.`,
+      imageUrl: story.imageUrl || undefined,
       data: {
         type: "new_story",
         storyId: story.id,
@@ -15,7 +17,7 @@ const notifyStudentsAboutNewStory = async (story) => {
 
     console.log("New story notification result:", result);
   } catch (error) {
-    // Notification failure must not affect story creation or publishing.
+    // Notification failure must not affect story publishing.
     console.error("New story notification error:", error);
   }
 };

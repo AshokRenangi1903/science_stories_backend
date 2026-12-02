@@ -2,7 +2,33 @@ import firebaseApp from "../config/firebaseAdmin.js";
 import { getMessaging } from "firebase-admin/messaging";
 import { prisma } from "../config/db.js";
 
-const sendNotificationToUser = async ({ userId, title, body, data = {} }) => {
+const STUDENT_ROLES = ["STUDENT", "PREMIUM_STUDENT"];
+
+const INVALID_TOKEN_CODES = [
+  "messaging/registration-token-not-registered",
+  "messaging/invalid-registration-token",
+];
+
+const formatData = (data = {}) =>
+  Object.fromEntries(
+    Object.entries(data)
+      .filter(([, value]) => value !== undefined && value !== null)
+      .map(([key, value]) => [key, String(value)]),
+  );
+
+const getNotificationPayload = ({ title, body, imageUrl }) => ({
+  title,
+  body,
+  ...(imageUrl ? { imageUrl } : {}),
+});
+
+const sendNotificationToUser = async ({
+  userId,
+  title,
+  body,
+  data = {},
+  imageUrl,
+}) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: userId },
@@ -15,26 +41,34 @@ const sendNotificationToUser = async ({ userId, title, body, data = {} }) => {
 
     await getMessaging(firebaseApp).send({
       token: user.fcmToken,
-      notification: {
-        title,
-        body,
+      notification: getNotificationPayload({ title, body, imageUrl }),
+      data: formatData(data),
+      android: {
+        priority: "high",
+        notification: {
+          channelId: "science_stories_notifications",
+          ...(imageUrl ? { imageUrl } : {}),
+        },
       },
-      data: Object.fromEntries(
-        Object.entries(data).map(([key, value]) => [key, String(value)]),
-      ),
+      webpush: {
+        headers: {
+          Urgency: "high",
+        },
+        notification: {
+          ...(imageUrl ? { image: imageUrl } : {}),
+        },
+      },
     });
 
     return { success: true };
   } catch (error) {
     console.error("Notification sending failed:", error);
 
-    // Remove tokens that Firebase confirms are invalid.
-    if (
-      error.code === "messaging/registration-token-not-registered" ||
-      error.code === "messaging/invalid-registration-token"
-    ) {
-      await prisma.user.update({
-        where: { id: userId },
+    if (INVALID_TOKEN_CODES.includes(error.code)) {
+      await prisma.user.updateMany({
+        where: {
+          id: userId,
+        },
         data: {
           fcmToken: null,
           fcmTokenUpdatedAt: null,
@@ -46,22 +80,28 @@ const sendNotificationToUser = async ({ userId, title, body, data = {} }) => {
   }
 };
 
-const sendNotificationToAllStudents = async ({ title, body, data = {} }) => {
+const sendNotificationToAllStudents = async ({
+  title,
+  body,
+  data = {},
+  imageUrl,
+}) => {
   try {
     const students = await prisma.user.findMany({
       where: {
-        role: "STUDENT",
+        role: { in: STUDENT_ROLES },
         isActive: true,
         fcmToken: { not: null },
       },
       select: {
+        id: true,
         fcmToken: true,
       },
     });
 
-    const tokens = students.map((student) => student.fcmToken).filter(Boolean);
+    const validStudents = students.filter((student) => student.fcmToken);
 
-    if (tokens.length === 0) {
+    if (validStudents.length === 0) {
       return {
         success: true,
         sent: 0,
@@ -75,15 +115,29 @@ const sendNotificationToAllStudents = async ({ title, body, data = {} }) => {
     const invalidTokens = [];
 
     // Firebase multicast supports up to 500 tokens per request.
-    for (let i = 0; i < tokens.length; i += 500) {
-      const batch = tokens.slice(i, i + 500);
+    for (let i = 0; i < validStudents.length; i += 500) {
+      const batch = validStudents.slice(i, i + 500);
+      const tokens = batch.map((student) => student.fcmToken);
 
       const response = await getMessaging(firebaseApp).sendEachForMulticast({
-        tokens: batch,
-        notification: { title, body },
-        data: Object.fromEntries(
-          Object.entries(data).map(([key, value]) => [key, String(value)]),
-        ),
+        tokens,
+        notification: getNotificationPayload({ title, body, imageUrl }),
+        data: formatData(data),
+        android: {
+          priority: "high",
+          notification: {
+            channelId: "science_stories_notifications",
+            ...(imageUrl ? { imageUrl } : {}),
+          },
+        },
+        webpush: {
+          headers: {
+            Urgency: "high",
+          },
+          notification: {
+            ...(imageUrl ? { image: imageUrl } : {}),
+          },
+        },
       });
 
       sent += response.successCount;
@@ -92,17 +146,13 @@ const sendNotificationToAllStudents = async ({ title, body, data = {} }) => {
       response.responses.forEach((result, index) => {
         if (
           !result.success &&
-          [
-            "messaging/registration-token-not-registered",
-            "messaging/invalid-registration-token",
-          ].includes(result.error?.code)
+          INVALID_TOKEN_CODES.includes(result.error?.code)
         ) {
-          invalidTokens.push(batch[index]);
+          invalidTokens.push(tokens[index]);
         }
       });
     }
 
-    // Remove tokens Firebase has confirmed are invalid.
     if (invalidTokens.length > 0) {
       await prisma.user.updateMany({
         where: {
@@ -118,6 +168,7 @@ const sendNotificationToAllStudents = async ({ title, body, data = {} }) => {
     return { success: true, sent, failed };
   } catch (error) {
     console.error("Bulk notification sending failed:", error);
+
     return {
       success: false,
       sent: 0,

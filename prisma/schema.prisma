@@ -193,57 +193,57 @@ model Option {
   questionAttempts QuestionAttempt[]
 }
 
-model User {
-  id             String   @id @default(uuid())
-  name           String
-  email          String   @unique
+  model User {
+    id             String   @id @default(uuid())
+    name           String
+    email          String   @unique
 
-  googleId String? @unique
-  profileImage   String?
+    googleId String? @unique
+    profileImage   String?
 
-  // Push notifications
-  fcmToken    String?  @unique
-  fcmTokenUpdatedAt DateTime?
-  lastActiveAt DateTime?
-  
-  password       String?
-  grade          String?
-  age            Int?
+    // Push notifications
+    fcmToken    String?  @unique
+    fcmTokenUpdatedAt DateTime?
+    lastActiveAt DateTime?
+    
+    password       String?
+    grade          String?
+    age            Int?
 
-  // Email verification
-  isVerified     Boolean  @default(false)
+    // Email verification
+    isVerified     Boolean  @default(false)
 
-  // Session management
-  sessionVersion Int      @default(0)
+    // Session management
+    sessionVersion Int      @default(0)
 
-  // Authorization
-  role           UserRole @default(STUDENT)
-  isActive       Boolean  @default(true)
+    // Authorization
+    role           UserRole @default(STUDENT)
+    isActive       Boolean  @default(true)
 
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+    createdAt      DateTime @default(now())
+    updatedAt      DateTime @updatedAt
 
-  storyProgresses StoryProgress[]
-  quizAttempts    QuizAttempt[]
+    storyProgresses StoryProgress[]
+    quizAttempts    QuizAttempt[]
 
-  sessions Session[]
-}
+    sessions Session[]
+  }
 
-model Session {
-  id               String   @id @default(uuid())
-  userId           String
-  refreshTokenHash String   @unique
+  model Session {
+    id               String   @id @default(uuid())
+    userId           String
+    refreshTokenHash String   @unique
 
-  sessionVersion   Int
-  expiresAt        DateTime
-  lastUsedAt       DateTime @default(now())
-  createdAt        DateTime @default(now())
+    sessionVersion   Int
+    expiresAt        DateTime
+    lastUsedAt       DateTime @default(now())
+    createdAt        DateTime @default(now())
 
-  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+    user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId])
-  @@index([expiresAt])
-}
+    @@index([userId])
+    @@index([expiresAt])
+  }
 model EmailOTP {
   id        String    @id @default(uuid())
   email     String
