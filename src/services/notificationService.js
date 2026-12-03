@@ -9,6 +9,23 @@ const INVALID_TOKEN_CODES = [
   "messaging/invalid-registration-token",
 ];
 
+// Maps each notification type to its corresponding database preference.
+const NOTIFICATION_PREFERENCES = {
+  new_story: "newStoryNotifications",
+  daily_quote: "dailyQuoteNotifications",
+  inactive_reminder: "inactiveReminderNotifications",
+};
+
+const getPreferenceField = (notificationType) => {
+  const field = NOTIFICATION_PREFERENCES[notificationType];
+
+  if (!field) {
+    throw new Error(`Invalid notification type: ${notificationType}`);
+  }
+
+  return field;
+};
+
 const formatData = (data = {}) =>
   Object.fromEntries(
     Object.entries(data)
@@ -22,27 +39,47 @@ const getNotificationPayload = ({ title, body, imageUrl }) => ({
   ...(imageUrl ? { imageUrl } : {}),
 });
 
+// Send a notification to one user, respecting their preferences.
 const sendNotificationToUser = async ({
   userId,
   title,
   body,
+  notificationType,
   data = {},
   imageUrl,
 }) => {
   try {
+    const preferenceField = getPreferenceField(notificationType);
+
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { fcmToken: true },
+      select: {
+        fcmToken: true,
+        notificationsEnabled: true,
+        [preferenceField]: true,
+      },
     });
 
-    if (!user?.fcmToken) {
+    if (!user) {
+      return { success: false, reason: "User not found" };
+    }
+
+    if (!user.notificationsEnabled || !user[preferenceField]) {
+      return {
+        success: true,
+        skipped: true,
+        reason: "Notification disabled by user",
+      };
+    }
+
+    if (!user.fcmToken) {
       return { success: false, reason: "No FCM token registered" };
     }
 
     await getMessaging(firebaseApp).send({
       token: user.fcmToken,
       notification: getNotificationPayload({ title, body, imageUrl }),
-      data: formatData(data),
+      data: formatData({ ...data, notificationType }),
       android: {
         priority: "high",
         notification: {
@@ -66,9 +103,7 @@ const sendNotificationToUser = async ({
 
     if (INVALID_TOKEN_CODES.includes(error.code)) {
       await prisma.user.updateMany({
-        where: {
-          id: userId,
-        },
+        where: { id: userId },
         data: {
           fcmToken: null,
           fcmTokenUpdatedAt: null,
@@ -80,17 +115,23 @@ const sendNotificationToUser = async ({
   }
 };
 
+// Send a notification to all eligible students.
 const sendNotificationToAllStudents = async ({
   title,
   body,
+  notificationType,
   data = {},
   imageUrl,
 }) => {
   try {
+    const preferenceField = getPreferenceField(notificationType);
+
     const students = await prisma.user.findMany({
       where: {
         role: { in: STUDENT_ROLES },
         isActive: true,
+        notificationsEnabled: true,
+        [preferenceField]: true,
         fcmToken: { not: null },
       },
       select: {
@@ -106,7 +147,7 @@ const sendNotificationToAllStudents = async ({
         success: true,
         sent: 0,
         failed: 0,
-        message: "No registered student devices found",
+        message: "No eligible student devices found",
       };
     }
 
@@ -122,7 +163,7 @@ const sendNotificationToAllStudents = async ({
       const response = await getMessaging(firebaseApp).sendEachForMulticast({
         tokens,
         notification: getNotificationPayload({ title, body, imageUrl }),
-        data: formatData(data),
+        data: formatData({ ...data, notificationType }),
         android: {
           priority: "high",
           notification: {

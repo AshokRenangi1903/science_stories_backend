@@ -827,8 +827,9 @@ const sendDailyMotivation = async (period) => {
 
     const result = await sendNotificationToAllStudents({
       ...message,
+      notificationType: "daily_quote",
       data: {
-        type: "daily_motivation",
+        type: "daily_quote",
         period,
       },
     });
@@ -841,22 +842,37 @@ const sendDailyMotivation = async (period) => {
 
 const sendInactiveReminders = async () => {
   try {
+    const now = new Date();
+
     const cutoffDate = new Date(
-      Date.now() - INACTIVE_DAYS * 24 * 60 * 60 * 1000,
+      now.getTime() - INACTIVE_DAYS * 24 * 60 * 60 * 1000,
+    );
+
+    const reminderCooldownDate = new Date(
+      now.getTime() - INACTIVE_DAYS * 24 * 60 * 60 * 1000,
     );
 
     const inactiveStudents = await prisma.user.findMany({
       where: {
         role: { in: ["STUDENT", "PREMIUM_STUDENT"] },
         isActive: true,
+        notificationsEnabled: true,
+        inactiveReminderNotifications: true,
         fcmToken: { not: null },
         lastActiveAt: {
           lte: cutoffDate,
         },
+        OR: [
+          { lastInactiveReminderAt: null },
+          {
+            lastInactiveReminderAt: {
+              lte: reminderCooldownDate,
+            },
+          },
+        ],
       },
       select: {
         id: true,
-        lastActiveAt: true,
       },
     });
 
@@ -867,6 +883,7 @@ const sendInactiveReminders = async () => {
     for (const student of inactiveStudents) {
       const result = await sendNotificationToUser({
         userId: student.id,
+        notificationType: "inactive_reminder",
         title: "We Miss You! 👋",
         body: "There are more fascinating science stories waiting for you. Come back and explore!",
         data: {
@@ -874,16 +891,13 @@ const sendInactiveReminders = async () => {
         },
       });
 
-      if (result.success) {
-        // Reuse lastActiveAt as the reminder cooldown timestamp.
-        // This prevents another reminder for the next seven days.
-        await prisma.user.updateMany({
+      if (result.success && !result.skipped) {
+        await prisma.user.update({
           where: {
             id: student.id,
-            lastActiveAt: student.lastActiveAt,
           },
           data: {
-            lastActiveAt: new Date(),
+            lastInactiveReminderAt: new Date(),
           },
         });
 

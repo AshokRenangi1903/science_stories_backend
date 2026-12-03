@@ -5,6 +5,7 @@ import { sendNotificationToAllStudents } from "../services/notificationService.j
 const notifyStudentsAboutNewStory = async (story) => {
   try {
     const result = await sendNotificationToAllStudents({
+      notificationType: "new_story",
       title: `New Story: ${story.title} Published 🚀`,
       body: story.description?.trim()
         ? story.description.trim()
