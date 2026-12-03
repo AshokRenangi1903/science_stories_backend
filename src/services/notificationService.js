@@ -219,4 +219,153 @@ const sendNotificationToAllStudents = async ({
   }
 };
 
-export { sendNotificationToAllStudents, sendNotificationToUser };
+const sendRandomNotificationToAllStudents = async ({
+  messages,
+  notificationType,
+  data = {},
+  imageUrl,
+}) => {
+  try {
+    if (!Array.isArray(messages) || messages.length === 0) {
+      throw new Error("No notification messages provided");
+    }
+
+    const preferenceField = getPreferenceField(notificationType);
+
+    const students = await prisma.user.findMany({
+      where: {
+        role: { in: STUDENT_ROLES },
+        isActive: true,
+        notificationsEnabled: true,
+        [preferenceField]: true,
+        fcmToken: { not: null },
+      },
+      select: {
+        id: true,
+        fcmToken: true,
+      },
+    });
+
+    if (students.length === 0) {
+      return {
+        success: true,
+        sent: 0,
+        failed: 0,
+        message: "No eligible students found",
+      };
+    }
+
+    // Assign a random message to each student.
+    const messageGroups = new Map();
+
+    for (const student of students) {
+      const message = messages[Math.floor(Math.random() * messages.length)];
+
+      const selectedImageUrl = imageUrl ?? message.imageUrl;
+
+      // Group students receiving the same message.
+      const key = JSON.stringify({
+        title: message.title,
+        body: message.body,
+        imageUrl: selectedImageUrl,
+      });
+
+      if (!messageGroups.has(key)) {
+        messageGroups.set(key, {
+          message,
+          imageUrl: selectedImageUrl,
+          tokens: [],
+        });
+      }
+
+      messageGroups.get(key).tokens.push(student.fcmToken);
+    }
+
+    let sent = 0;
+    let failed = 0;
+    const invalidTokens = [];
+
+    // Send each message group in batches of 500.
+    for (const group of messageGroups.values()) {
+      for (let i = 0; i < group.tokens.length; i += 500) {
+        const tokens = group.tokens.slice(i, i + 500);
+
+        const response = await getMessaging(firebaseApp).sendEachForMulticast({
+          tokens,
+          notification: getNotificationPayload({
+            title: group.message.title,
+            body: group.message.body,
+            imageUrl: group.imageUrl,
+          }),
+          data: formatData({
+            ...data,
+            notificationType,
+          }),
+          android: {
+            priority: "high",
+            notification: {
+              channelId: "science_stories_notifications",
+              ...(group.imageUrl ? { imageUrl: group.imageUrl } : {}),
+            },
+          },
+          webpush: {
+            headers: {
+              Urgency: "high",
+            },
+            notification: {
+              ...(group.imageUrl ? { image: group.imageUrl } : {}),
+            },
+          },
+        });
+
+        sent += response.successCount;
+        failed += response.failureCount;
+
+        response.responses.forEach((result, index) => {
+          if (
+            !result.success &&
+            INVALID_TOKEN_CODES.includes(result.error?.code)
+          ) {
+            invalidTokens.push(tokens[index]);
+          }
+        });
+      }
+    }
+
+    // Remove invalid FCM tokens.
+    if (invalidTokens.length > 0) {
+      await prisma.user.updateMany({
+        where: {
+          fcmToken: { in: invalidTokens },
+        },
+        data: {
+          fcmToken: null,
+          fcmTokenUpdatedAt: null,
+        },
+      });
+    }
+
+    return {
+      success: true,
+      totalEligible: students.length,
+      sent,
+      failed,
+      messageGroups: messageGroups.size,
+    };
+  } catch (error) {
+    console.error("Random notification sending failed:", error);
+
+    return {
+      success: false,
+      sent: 0,
+      failed: 0,
+      reason: error.message,
+    };
+  }
+};
+
+export {
+  sendNotificationToAllStudents,
+  sendNotificationToUser,
+  sendRandomNotificationToAllStudents,
+};

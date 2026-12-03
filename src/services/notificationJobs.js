@@ -3,6 +3,7 @@ import { prisma } from "../config/db.js";
 import {
   sendNotificationToAllStudents,
   sendNotificationToUser,
+  sendRandomNotificationToAllStudents,
 } from "./notificationService.js";
 
 const TIME_ZONE = "Asia/Kolkata";
@@ -815,18 +816,12 @@ const EVENING_MESSAGES = [
   },
 ];
 
-const getRandomMessage = (messages) =>
-  messages[Math.floor(Math.random() * messages.length)];
-
 const sendDailyMotivation = async (period) => {
   try {
-    const message =
-      period === "morning"
-        ? getRandomMessage(MORNING_MESSAGES)
-        : getRandomMessage(EVENING_MESSAGES);
+    const messages = period === "morning" ? MORNING_MESSAGES : EVENING_MESSAGES;
 
-    const result = await sendNotificationToAllStudents({
-      ...message,
+    const result = await sendRandomNotificationToAllStudents({
+      messages,
       notificationType: "daily_quote",
       data: {
         type: "daily_quote",
