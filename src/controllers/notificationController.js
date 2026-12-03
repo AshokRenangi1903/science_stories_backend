@@ -80,4 +80,105 @@ const removeFCMToken = async (req, res) => {
   }
 };
 
-export { registerFCMToken, removeFCMToken };
+const getNotificationPreferences = async (req, res) => {
+  try {
+    const preferences = await prisma.user.findUnique({
+      where: { id: req.user.id },
+      select: {
+        notificationsEnabled: true,
+        newStoryNotifications: true,
+        dailyQuoteNotifications: true,
+        inactiveReminderNotifications: true,
+      },
+    });
+
+    if (!preferences) {
+      return res.status(404).json({
+        status: "error",
+        message: "User not found",
+      });
+    }
+
+    return res.status(200).json({
+      status: "success",
+      data: preferences,
+    });
+  } catch (error) {
+    console.error("getNotificationPreferences error:", error);
+
+    return res.status(500).json({
+      status: "error",
+      message: "Unable to fetch notification preferences",
+    });
+  }
+};
+
+const updateNotificationPreferences = async (req, res) => {
+  try {
+    const {
+      notificationsEnabled,
+      newStoryNotifications,
+      dailyQuoteNotifications,
+      inactiveReminderNotifications,
+    } = req.body;
+
+    const fields = {
+      notificationsEnabled,
+      newStoryNotifications,
+      dailyQuoteNotifications,
+      inactiveReminderNotifications,
+    };
+
+    // Validate supplied fields.
+    for (const [key, value] of Object.entries(fields)) {
+      if (value !== undefined && typeof value !== "boolean") {
+        return res.status(400).json({
+          status: "error",
+          message: `${key} must be a boolean`,
+        });
+      }
+    }
+
+    const updateData = Object.fromEntries(
+      Object.entries(fields).filter(([, value]) => value !== undefined),
+    );
+
+    if (Object.keys(updateData).length === 0) {
+      return res.status(400).json({
+        status: "error",
+        message: "At least one preference must be provided",
+      });
+    }
+
+    const preferences = await prisma.user.update({
+      where: { id: req.user.id },
+      data: updateData,
+      select: {
+        notificationsEnabled: true,
+        newStoryNotifications: true,
+        dailyQuoteNotifications: true,
+        inactiveReminderNotifications: true,
+      },
+    });
+
+    return res.status(200).json({
+      status: "success",
+      message: "Notification preferences updated successfully",
+      data: preferences,
+    });
+  } catch (error) {
+    console.error("updateNotificationPreferences error:", error);
+
+    return res.status(500).json({
+      status: "error",
+      message: "Unable to update notification preferences",
+    });
+  }
+};
+
+export {
+  registerFCMToken,
+  removeFCMToken,
+  getNotificationPreferences,
+  updateNotificationPreferences,
+};

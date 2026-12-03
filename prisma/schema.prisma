@@ -205,6 +205,11 @@ model Option {
     fcmToken    String?  @unique
     fcmTokenUpdatedAt DateTime?
     lastActiveAt DateTime?
+
+    notificationsEnabled             Boolean @default(true)
+    newStoryNotifications            Boolean @default(true)
+    dailyQuoteNotifications           Boolean @default(true)
+    inactiveReminderNotifications    Boolean @default(true)
     
     password       String?
     grade          String?

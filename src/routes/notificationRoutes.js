@@ -3,16 +3,20 @@ import express from "express";
 import {
   registerFCMToken,
   removeFCMToken,
+  getNotificationPreferences,
+  updateNotificationPreferences,
 } from "../controllers/notificationController.js";
 
 import { authMiddleware } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
-// Register or update the logged-in user's FCM token
+// FCM token management
 router.post("/registerFCMToken", authMiddleware, registerFCMToken);
-
-// Remove the logged-in user's FCM token
 router.delete("/removeFCMToken", authMiddleware, removeFCMToken);
+
+// Notification preferences
+router.get("/preferences", authMiddleware, getNotificationPreferences);
+router.put("/preferences", authMiddleware, updateNotificationPreferences);
 
 export default router;
