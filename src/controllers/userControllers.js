@@ -923,6 +923,7 @@ const updateProfile = async (req, res) => {
 
     const data = {};
 
+    // Name (optional update, but cannot be empty)
     if (name !== undefined) {
       if (typeof name !== "string" || !name.trim()) {
         return res.status(400).json({
@@ -934,6 +935,7 @@ const updateProfile = async (req, res) => {
       data.name = name.trim();
     }
 
+    // Profile image (optional)
     if (profileImage !== undefined) {
       if (
         profileImage !== null &&
@@ -948,6 +950,7 @@ const updateProfile = async (req, res) => {
       data.profileImage = profileImage?.trim() ?? null;
     }
 
+    // Grade / User type (optional)
     if (grade !== undefined) {
       if (grade !== null && (typeof grade !== "string" || !grade.trim())) {
         return res.status(400).json({
@@ -959,6 +962,7 @@ const updateProfile = async (req, res) => {
       data.grade = grade?.trim() ?? null;
     }
 
+    // Age (optional)
     if (age !== undefined) {
       if (age !== null) {
         const parsedAge =
@@ -981,6 +985,7 @@ const updateProfile = async (req, res) => {
       }
     }
 
+    // Ensure at least one field is provided
     if (Object.keys(data).length === 0) {
       return res.status(400).json({
         status: "error",
