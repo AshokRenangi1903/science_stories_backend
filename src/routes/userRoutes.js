@@ -10,6 +10,7 @@ import {
   resetPassword,
   logoutUser,
   updateProfile,
+  deleteAccount,
 } from "../controllers/userControllers.js";
 
 import { authMiddleware } from "../middleware/authMiddleware.js";
@@ -39,5 +40,7 @@ router.put("/resetPassword", resetPasswordLimiter, resetPassword);
 router.get("/me", authMiddleware, getProfile);
 router.put("/updateProfile", authMiddleware, updateProfile);
 router.post("/logoutUser", authMiddleware, logoutUser);
+
+router.delete("/delete-account", authMiddleware, deleteAccount);
 
 export default router;

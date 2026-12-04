@@ -7,6 +7,7 @@ import { createUserSession } from "../services/sessionService.js";
 import { sendOTPEmail, sendWelcomeEmail } from "../config/emailConfig.js";
 import { generateOTP } from "../utils/generateOTP.js";
 import { verifyGoogleIdToken } from "../services/googleAuthService.js";
+import { deleteProfileImageIfUnused } from "../utils/profileImageCleanup.js";
 
 // --------------------------------------------------
 // Helpers
@@ -1067,6 +1068,93 @@ const logoutUser = async (req, res) => {
   }
 };
 
+const deleteAccount = async (req, res) => {
+  try {
+    const { email } = req.body;
+
+    if (typeof email !== "string" || !email.trim()) {
+      return res.status(400).json({
+        status: "error",
+        message: "Please enter your registered email address.",
+      });
+    }
+
+    // Identify the user through the authenticated session.
+    const user = await prisma.user.findUnique({
+      where: {
+        id: req.user.id,
+      },
+      select: {
+        id: true,
+        email: true,
+        profileImage: true,
+      },
+    });
+
+    if (!user) {
+      return res.status(404).json({
+        status: "error",
+        message: "Account not found.",
+      });
+    }
+
+    // Verify the email entered by the user.
+    if (normalizeEmail(email) !== normalizeEmail(user.email)) {
+      return res.status(400).json({
+        status: "error",
+        message: "The email address does not match your account.",
+      });
+    }
+
+    // Delete the user's database records.
+    await prisma.$transaction(async (tx) => {
+      // Delete all OTP records associated with this email.
+      await tx.emailOTP.deleteMany({
+        where: {
+          email: user.email,
+        },
+      });
+
+      // Delete the user.
+      // Related sessions, progress and quiz records
+      // are removed through Prisma onDelete: Cascade.
+      await tx.user.delete({
+        where: {
+          id: user.id,
+        },
+      });
+    });
+
+    // The account is now deleted.
+    // Clean up the physical profile image only if unused.
+    if (user.profileImage) {
+      try {
+        await deleteProfileImageIfUnused(user.profileImage);
+      } catch (imageError) {
+        // Account deletion has already succeeded.
+        // Log image cleanup failure for manual investigation.
+        console.error("Profile image cleanup failed:", imageError);
+      }
+    }
+
+    // Clear the authentication cookie.
+    clearAuthCookie(res);
+
+    return res.status(200).json({
+      status: "success",
+      message:
+        "Your account and associated records have been permanently deleted.",
+    });
+  } catch (error) {
+    console.error("deleteAccount error:", error);
+
+    return res.status(500).json({
+      status: "error",
+      message: "Unable to delete your account right now.",
+    });
+  }
+};
+
 export {
   registerUser,
   verifyOTP,
@@ -1078,4 +1166,5 @@ export {
   logoutUser,
   updateProfile,
   googleLogin,
+  deleteAccount,
 };
